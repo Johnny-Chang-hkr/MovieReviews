@@ -6,17 +6,22 @@ import {
   getMovieById,
   updateMovie,
 } from "../controllers/moviesController.js";
+import {
+  validateCreate,
+  validateObjectId,
+  validateUpdate,
+} from "../middleware/validate.js";
 
 const router = express.Router();
 
 router.get("/", getAllMovies);
 
-router.get("/:id", getMovieById);
+router.get("/:id", validateObjectId, getMovieById);
 
-router.post("/", createAMovie);
+router.post("/", validateCreate, createAMovie);
 
-router.put("/:id", updateMovie);
+router.put("/:id", validateObjectId, validateUpdate, updateMovie);
 
-router.delete("/:id", deleteAMovie);
+router.delete("/:id", validateObjectId, deleteAMovie);
 
 export default router;

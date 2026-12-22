@@ -26,7 +26,11 @@ const MovieCard = ({ movie, setMovies }) => {
       setMovies((prev) => prev.filter((m) => m._id !== movie._id));
     } catch (error) {
       console.log("Failed to delete the movie", error);
-      toast.error("Failed to delete review");
+      toast.error(
+        error.response?.status === 429
+          ? "Too many requests! Please wait."
+          : "Failed to delete review",
+      );
     }
   };
 
@@ -49,6 +53,7 @@ const MovieCard = ({ movie, setMovies }) => {
             {/* Trash Icon Button */}
             <button
               onClick={handleDelete}
+              aria-label={`Delete review of ${movie.title}`}
               className="btn btn-ghost btn-xs btn-square text-error hover:bg-error/20"
             >
               <Trash2Icon className="size-5" />
@@ -75,7 +80,7 @@ const MovieCard = ({ movie, setMovies }) => {
             <span>{movie.name}</span>
           </div>
           <span className="text-xs text-base-content/60">
-            {formatDate(new Date(movie.createdAt))}
+            {formatDate(movie.createdAt)}
           </span>
         </div>
       </div>

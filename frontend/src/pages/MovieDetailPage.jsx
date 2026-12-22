@@ -2,68 +2,101 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router";
 import { ArrowLeftIcon, StarIcon, UserIcon, Quote, CalendarIcon, Loader2, SaveIcon, Edit3Icon, XIcon } from "lucide-react";
 import toast from "react-hot-toast";
-import { formatDate } from "../lib/utils";
+import { formatDate, validateRating } from "../lib/utils";
 import api from "../lib/axios";
 
 const MovieDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  
-  // Data States
+
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  
-  // Edit Form States
+  const [saving, setSaving] = useState(false);
+
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editRating, setEditRating] = useState(0);
   const [editOpinion, setEditOpinion] = useState("");
 
-  // useEffect handles the initial fetch
+  const resetEditForm = (data) => {
+    setEditTitle(data.title);
+    setEditDescription(data.description);
+    setEditRating(data.rating);
+    setEditOpinion(data.opinion);
+  };
+
   useEffect(() => {
-    // Defining the function inside the effect prevents "flagged red" or hoisting errors
     const fetchMovieData = async () => {
       try {
         setLoading(true);
+        setLoadError(false);
         const response = await api.get(`/movies/${id}`);
-        const data = response.data;
-        
-        setMovie(data);
-        setEditTitle(data.title);
-        setEditDescription(data.description);
-        setEditRating(data.rating);
-        setEditOpinion(data.opinion);
+        setMovie(response.data);
+        resetEditForm(response.data);
       } catch (error) {
         console.error("Error fetching movie:", error);
-        toast.error("Could not find that movie review.");
-        navigate("/");
+        const status = error.response?.status;
+        if (status === 404 || status === 400) {
+          toast.error("Could not find that movie review.");
+          navigate("/");
+        } else if (status === 429) {
+          toast.error("Too many requests! Please wait.");
+          setLoadError(true);
+        } else {
+          toast.error("Failed to load the review.");
+          setLoadError(true);
+        }
       } finally {
         setLoading(false);
       }
     };
 
     fetchMovieData();
-  }, [id, navigate]); // Dependencies for the effect
+  }, [id, navigate]);
 
-  // PUT method to update the movie
+  const handleCancel = () => {
+    resetEditForm(movie);
+    setIsEditing(false);
+  };
+
   const handleUpdate = async () => {
+    if (!editTitle.trim() || !editDescription.trim() || !editOpinion.trim()) {
+      toast.error("Please fill in all fields");
+      return;
+    }
+    const ratingError = validateRating(editRating);
+    if (ratingError) {
+      toast.error(ratingError);
+      return;
+    }
+
+    setSaving(true);
     try {
       const updatedMovie = {
-        title: editTitle,
-        description: editDescription,
+        title: editTitle.trim(),
+        description: editDescription.trim(),
         rating: Number(editRating),
-        opinion: editOpinion,
+        opinion: editOpinion.trim(),
       };
 
       await api.put(`/movies/${id}`, updatedMovie);
-      
+
       toast.success("Changes saved successfully!");
-      setMovie({ ...movie, ...updatedMovie }); 
-      setIsEditing(false); 
+      setMovie({ ...movie, ...updatedMovie });
+      setIsEditing(false);
     } catch (error) {
       console.error("Update failed:", error);
-      toast.error("Failed to save changes.");
+      if (error.response?.status === 429) {
+        toast.error("Too many requests! Please wait.");
+      } else if (error.response?.status === 400) {
+        toast.error(error.response.data?.errors?.[0] || "Invalid review");
+      } else {
+        toast.error("Failed to save changes.");
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -75,44 +108,53 @@ const MovieDetailPage = () => {
     );
   }
 
-  if (!movie) return null;
+  if (loadError || !movie) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-base-200">
+        <p>Couldn&apos;t load this review.</p>
+        <Link to="/" className="btn btn-primary">
+          Back to Library
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-base-200 py-8">
       <div className="container mx-auto px-4 text-left">
         <div className="max-w-4xl mx-auto">
-          
-          {/* Header Actions */}
+
           <div className="flex justify-between items-center mb-6">
             <Link to="/" className="btn btn-ghost gap-2">
               <ArrowLeftIcon className="size-5" /> Back
             </Link>
-            
+
             {!isEditing ? (
               <button onClick={() => setIsEditing(true)} className="btn btn-outline btn-primary gap-2">
                 <Edit3Icon className="size-4" /> Edit Review
               </button>
             ) : (
               <div className="flex gap-2">
-                <button onClick={() => setIsEditing(false)} className="btn btn-ghost text-error">
+                <button onClick={handleCancel} className="btn btn-ghost text-error" disabled={saving}>
                   <XIcon className="size-4" /> Cancel
                 </button>
-                <button onClick={handleUpdate} className="btn btn-primary gap-2">
-                  <SaveIcon className="size-4" /> Save Changes
+                <button onClick={handleUpdate} className="btn btn-primary gap-2" disabled={saving}>
+                  <SaveIcon className="size-4" /> {saving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             )}
           </div>
 
           <div className="card bg-base-100 shadow-2xl overflow-hidden">
-            {/* Visual Header */}
             <div className="bg-primary p-8 text-primary-content">
               <div className="flex justify-between items-start gap-4">
                 <div className="flex-1">
                   {isEditing ? (
-                    <input 
-                      className="input input-bordered w-full text-2xl font-bold text-base-content" 
-                      value={editTitle} 
+                    <input
+                      aria-label="Movie title"
+                      maxLength={150}
+                      className="input input-bordered w-full text-2xl font-bold text-base-content"
+                      value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                     />
                   ) : (
@@ -125,7 +167,7 @@ const MovieDetailPage = () => {
                     </div>
                     <div className="flex items-center gap-1">
                       <CalendarIcon className="size-4" />
-                      <span>{formatDate(new Date(movie.createdAt))}</span>
+                      <span>{formatDate(movie.createdAt)}</span>
                     </div>
                   </div>
                 </div>
@@ -133,10 +175,13 @@ const MovieDetailPage = () => {
                 <div className="badge badge-secondary badge-lg p-6 gap-2 text-xl font-bold shadow-lg">
                   <StarIcon className="size-6 fill-current" />
                   {isEditing ? (
-                    <input 
-                      type="number" 
-                      className="w-16 bg-transparent text-center border-b-2 border-secondary-content focus:outline-none" 
-                      value={editRating} 
+                    <input
+                      aria-label="Rating"
+                      type="number"
+                      min="1"
+                      max="10"
+                      className="w-16 bg-transparent text-center border-b-2 border-secondary-content focus:outline-none"
+                      value={editRating}
                       onChange={(e) => setEditRating(e.target.value)}
                     />
                   ) : movie.rating}
@@ -145,13 +190,14 @@ const MovieDetailPage = () => {
             </div>
 
             <div className="card-body p-8 gap-8">
-              {/* Synopsis Section */}
               <section>
                 <h2 className="text-sm uppercase tracking-widest font-bold text-primary mb-3">Synopsis</h2>
                 {isEditing ? (
-                  <textarea 
-                    className="textarea textarea-bordered w-full h-32 text-base-content" 
-                    value={editDescription} 
+                  <textarea
+                    aria-label="Synopsis"
+                    maxLength={2000}
+                    className="textarea textarea-bordered w-full h-32 text-base-content"
+                    value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                   />
                 ) : (
@@ -161,19 +207,20 @@ const MovieDetailPage = () => {
 
               <div className="divider"></div>
 
-              {/* User Opinion Section */}
               <section>
                 <h2 className="text-sm uppercase tracking-widest font-bold text-primary mb-4">Review Detail</h2>
                 {isEditing ? (
-                  <textarea 
-                    className="textarea textarea-bordered border-primary w-full h-32 text-base-content" 
-                    value={editOpinion} 
+                  <textarea
+                    aria-label="Review detail"
+                    maxLength={5000}
+                    className="textarea textarea-bordered border-primary w-full h-32 text-base-content"
+                    value={editOpinion}
                     onChange={(e) => setEditOpinion(e.target.value)}
                   />
                 ) : (
                   <div className="relative p-6 bg-base-200 rounded-2xl italic text-xl text-base-content/90 border-l-4 border-primary">
                     <Quote className="size-8 text-primary opacity-20 absolute top-4 right-4" />
-                    <p>"{movie.opinion}"</p>
+                    <p>&quot;{movie.opinion}&quot;</p>
                   </div>
                 )}
               </section>
@@ -186,4 +233,3 @@ const MovieDetailPage = () => {
 };
 
 export default MovieDetailPage;
-
