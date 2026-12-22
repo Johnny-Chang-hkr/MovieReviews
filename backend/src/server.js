@@ -6,6 +6,12 @@ import { connectDB } from "./config/db.js";
 dotenv.config();
 
 const PORT = process.env.PORT || 5001;
+
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is not set. Add it to backend/.env");
+  process.exit(1);
+}
+
 const app = createApp();
 
 connectDB().then(() => {

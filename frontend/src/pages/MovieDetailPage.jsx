@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router";
 import { ArrowLeftIcon, StarIcon, UserIcon, Quote, CalendarIcon, Loader2, SaveIcon, Edit3Icon, XIcon } from "lucide-react";
 import toast from "react-hot-toast";
-import { formatDate, validateRating } from "../lib/utils";
+import GenrePicker from "../components/GenrePicker";
+import { useAuth } from "../hooks/useAuth";
+import { errorMessage, formatDate, posterUrl, validateRating } from "../lib/utils";
 import api from "../lib/axios";
 
 const MovieDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,12 +22,14 @@ const MovieDetailPage = () => {
   const [editDescription, setEditDescription] = useState("");
   const [editRating, setEditRating] = useState(0);
   const [editOpinion, setEditOpinion] = useState("");
+  const [editGenres, setEditGenres] = useState([]);
 
   const resetEditForm = (data) => {
     setEditTitle(data.title);
     setEditDescription(data.description);
     setEditRating(data.rating);
     setEditOpinion(data.opinion);
+    setEditGenres(data.genres ?? []);
   };
 
   useEffect(() => {
@@ -41,11 +46,8 @@ const MovieDetailPage = () => {
         if (status === 404 || status === 400) {
           toast.error("Could not find that movie review.");
           navigate("/");
-        } else if (status === 429) {
-          toast.error("Too many requests! Please wait.");
-          setLoadError(true);
         } else {
-          toast.error("Failed to load the review.");
+          toast.error(errorMessage(error, "Failed to load the review."));
           setLoadError(true);
         }
       } finally {
@@ -55,6 +57,8 @@ const MovieDetailPage = () => {
 
     fetchMovieData();
   }, [id, navigate]);
+
+  const isOwner = Boolean(user) && movie?.owner === user.id;
 
   const handleCancel = () => {
     resetEditForm(movie);
@@ -79,6 +83,7 @@ const MovieDetailPage = () => {
         description: editDescription.trim(),
         rating: Number(editRating),
         opinion: editOpinion.trim(),
+        genres: editGenres,
       };
 
       await api.put(`/movies/${id}`, updatedMovie);
@@ -88,13 +93,7 @@ const MovieDetailPage = () => {
       setIsEditing(false);
     } catch (error) {
       console.error("Update failed:", error);
-      if (error.response?.status === 429) {
-        toast.error("Too many requests! Please wait.");
-      } else if (error.response?.status === 400) {
-        toast.error(error.response.data?.errors?.[0] || "Invalid review");
-      } else {
-        toast.error("Failed to save changes.");
-      }
+      toast.error(errorMessage(error, "Failed to save changes."));
     } finally {
       setSaving(false);
     }
@@ -102,7 +101,7 @@ const MovieDetailPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-base-200">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <Loader2 className="size-10 animate-spin text-primary" />
       </div>
     );
@@ -110,7 +109,7 @@ const MovieDetailPage = () => {
 
   if (loadError || !movie) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-base-200">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
         <p>Couldn&apos;t load this review.</p>
         <Link to="/" className="btn btn-primary">
           Back to Library
@@ -119,8 +118,10 @@ const MovieDetailPage = () => {
     );
   }
 
+  const poster = posterUrl(movie.posterPath, "w342");
+
   return (
-    <div className="min-h-screen bg-base-200 py-8">
+    <div className="bg-base-200 py-8 min-h-[calc(100vh-5rem)]">
       <div className="container mx-auto px-4 text-left">
         <div className="max-w-4xl mx-auto">
 
@@ -129,25 +130,34 @@ const MovieDetailPage = () => {
               <ArrowLeftIcon className="size-5" /> Back
             </Link>
 
-            {!isEditing ? (
-              <button onClick={() => setIsEditing(true)} className="btn btn-outline btn-primary gap-2">
-                <Edit3Icon className="size-4" /> Edit Review
-              </button>
-            ) : (
-              <div className="flex gap-2">
-                <button onClick={handleCancel} className="btn btn-ghost text-error" disabled={saving}>
-                  <XIcon className="size-4" /> Cancel
+            {isOwner &&
+              (!isEditing ? (
+                <button onClick={() => setIsEditing(true)} className="btn btn-outline btn-primary gap-2">
+                  <Edit3Icon className="size-4" /> Edit Review
                 </button>
-                <button onClick={handleUpdate} className="btn btn-primary gap-2" disabled={saving}>
-                  <SaveIcon className="size-4" /> {saving ? "Saving..." : "Save Changes"}
-                </button>
-              </div>
-            )}
+              ) : (
+                <div className="flex gap-2">
+                  <button onClick={handleCancel} className="btn btn-ghost text-error" disabled={saving}>
+                    <XIcon className="size-4" /> Cancel
+                  </button>
+                  <button onClick={handleUpdate} className="btn btn-primary gap-2" disabled={saving}>
+                    <SaveIcon className="size-4" /> {saving ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              ))}
           </div>
 
           <div className="card bg-base-100 shadow-2xl overflow-hidden">
             <div className="bg-primary p-8 text-primary-content">
               <div className="flex justify-between items-start gap-4">
+                {poster && (
+                  <img
+                    src={poster}
+                    alt={`Poster of ${movie.title}`}
+                    className="w-28 sm:w-36 rounded-lg shadow-lg shrink-0"
+                  />
+                )}
+
                 <div className="flex-1">
                   {isEditing ? (
                     <input
@@ -158,9 +168,12 @@ const MovieDetailPage = () => {
                       onChange={(e) => setEditTitle(e.target.value)}
                     />
                   ) : (
-                    <h1 className="text-4xl font-black mb-2">{movie.title}</h1>
+                    <h1 className="text-3xl sm:text-4xl font-black mb-2 break-words">
+                      {movie.title}
+                      {movie.releaseYear && <span className="text-xl font-normal opacity-80"> ({movie.releaseYear})</span>}
+                    </h1>
                   )}
-                  <div className="flex items-center gap-4 mt-2 opacity-90">
+                  <div className="flex flex-wrap items-center gap-4 mt-2 opacity-90">
                     <div className="flex items-center gap-1">
                       <UserIcon className="size-4" />
                       <span>Reviewed by {movie.name}</span>
@@ -170,6 +183,16 @@ const MovieDetailPage = () => {
                       <span>{formatDate(movie.createdAt)}</span>
                     </div>
                   </div>
+
+                  {!isEditing && movie.genres?.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-4">
+                      {movie.genres.map((genre) => (
+                        <span key={genre} className="badge badge-outline capitalize">
+                          {genre}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="badge badge-secondary badge-lg p-6 gap-2 text-xl font-bold shadow-lg">
@@ -190,6 +213,13 @@ const MovieDetailPage = () => {
             </div>
 
             <div className="card-body p-8 gap-8">
+              {isEditing && (
+                <section>
+                  <h2 className="text-sm uppercase tracking-widest font-bold text-primary mb-3">Genres</h2>
+                  <GenrePicker value={editGenres} onChange={setEditGenres} />
+                </section>
+              )}
+
               <section>
                 <h2 className="text-sm uppercase tracking-widest font-bold text-primary mb-3">Synopsis</h2>
                 {isEditing ? (

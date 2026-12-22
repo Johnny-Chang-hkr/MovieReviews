@@ -15,10 +15,12 @@
   "dependencies": {
     "@upstash/ratelimit": "^2.0.5",
     "@upstash/redis": "^1.34.9",
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^4.18.2",
     "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.14.3"
   },
   "devDependencies": {

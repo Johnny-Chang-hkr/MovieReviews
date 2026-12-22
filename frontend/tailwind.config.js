@@ -11,6 +11,6 @@ export default {
   },
   plugins: [daisyui],
   daisyui: {
-    themes: ["retro", "lemonade", "autumn"]
+    themes: ["retro", "lemonade", "autumn", "dim"]
   }
 }
